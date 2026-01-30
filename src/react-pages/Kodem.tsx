@@ -1,5 +1,5 @@
 // src/react-pages/Kodem.tsx
-import React, { useState } from "react"
+import React, { useEffect, useState } from "react"
 import { STORE_PRODUCTS, STORE_DISCOUNT_DEFAULT } from "../utils/storeProducts"
 
 function formatMXN(n: number) {
@@ -21,8 +21,14 @@ function openWhatsApp(message: string) {
   window.open(url, "_blank")
 }
 
+const PROMO_STORAGE_KEY = "kodem_promo_seen_v1"
+const PROMO_IMAGE_SRC = "/assets/store/PromoCustom.png"
+
 export default function Kodem() {
   const [activeImage, setActiveImage] = useState<string | null>(null)
+
+  // promo (solo 1a vez)
+  const [showPromo, setShowPromo] = useState(false)
 
   // guarda la variante seleccionada por producto
   const [selectedVariant, setSelectedVariant] = useState<Record<string, string>>({})
@@ -31,6 +37,26 @@ export default function Kodem() {
     const chosenId = selectedVariant[productId] ?? variants?.[0]?.id
     const v = variants.find((x) => x.id === chosenId) ?? variants?.[0]
     return { chosenId, variant: v }
+  }
+
+  useEffect(() => {
+    // solo corre en cliente (Astro + client-only)
+    try {
+      const seen = window.localStorage.getItem(PROMO_STORAGE_KEY)
+      if (!seen) setShowPromo(true)
+    } catch {
+      // si el browser bloquea storage, no mostramos promo para evitar bugs
+      setShowPromo(false)
+    }
+  }, [])
+
+  const closePromo = () => {
+    setShowPromo(false)
+    try {
+      window.localStorage.setItem(PROMO_STORAGE_KEY, "1")
+    } catch {
+      // no-op
+    }
   }
 
   return (
@@ -59,7 +85,57 @@ export default function Kodem() {
           Los productos con etiqueta <span className="font-medium text-white">Precio fijo</span> no participan en
           descuento.
         </p>
-      </section>
+      {/* DROPDOWN PROMO (colapsable) */}
+  <div className="mt-6 text-left">
+    <details className="group rounded-2xl border border-white/10 bg-white/5 px-4 py-3">
+      <summary
+        className="
+          cursor-pointer select-none list-none
+          flex items-center justify-between gap-3
+          text-sm text-white/90
+        "
+      >
+        <span className="flex items-center gap-2">
+          <span className="text-base">🎁</span>
+          <span className="font-medium">Ver promoción de cartas especiales</span>
+        </span>
+
+        <span className="text-white/60 group-open:rotate-180 transition-transform">▾</span>
+      </summary>
+
+      <div className="mt-4">
+        <p className="text-xs text-white/60 mb-3">
+          Compra mínima: $600 (Travesura Ratunda) / $1,000 (Maya, la Bala Rosada). Solo disponibles en Wild Hog Studio.
+        </p>
+
+        <button
+          type="button"
+          onClick={() => setActiveImage(PROMO_IMAGE_SRC)}
+          className="group relative mx-auto block w-full max-w-[520px]"
+        >
+          <img
+            src={PROMO_IMAGE_SRC}
+            alt="Promoción de cartas especiales"
+            className="
+              w-full
+              h-[260px]
+              object-contain
+              rounded-xl
+              bg-black/20
+              p-3
+              border border-white/10
+              transition-transform
+              group-hover:scale-[1.02]
+            "
+          />
+          <span className="absolute inset-0 flex items-center justify-center rounded-xl bg-black/0 group-hover:bg-black/40 opacity-0 group-hover:opacity-100 transition text-sm text-white">
+            Click para ampliar
+          </span>
+        </button>
+      </div>
+    </details>
+  </div>
+</section>
 
       <section className="w-full">
         <div className="mx-auto max-w-5xl space-y-6">
@@ -189,25 +265,14 @@ export default function Kodem() {
         type="button"
         onClick={() =>
           openWhatsApp(
-            `Hola, me interesa comprar en la tienda de Kodem (Wild Hog Studio).\n\n¿Me ayudas con disponibilidad y formas de entrega?`
+            "Hola, me interesa comprar en la tienda de Kodem (Wild Hog Studio). ¿Me ayudas con disponibilidad y formas de entrega?"
           )
         }
         className="
-          fixed
-          bottom-6
-          right-6
-          z-50
-          rounded-2xl
-          bg-green-600
-          px-4
-          py-3
-          text-white
-          shadow-lg
-          hover:bg-green-500
-          transition
-          flex
-          items-center
-          gap-3
+          fixed bottom-6 right-6 z-40
+          rounded-2xl bg-green-600 px-4 py-3 text-white
+          shadow-lg hover:bg-green-500 transition
+          flex items-center gap-3
         "
       >
         <span className="text-lg">💬</span>
@@ -217,24 +282,73 @@ export default function Kodem() {
         </span>
       </button>
 
-      {/* modal */}
+      {/* MODAL: IMAGEN AMPLIADA DE PRODUCTO */}
       {activeImage && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-6"
           onClick={() => setActiveImage(null)}
         >
           <div className="relative max-w-4xl w-full" onClick={(e) => e.stopPropagation()}>
-            <img
-              src={activeImage}
-              alt="Vista ampliada"
-              className="w-full max-h-[80vh] object-contain mx-auto"
-            />
+            <img src={activeImage} alt="Vista ampliada" className="w-full max-h-[80vh] object-contain mx-auto" />
             <button
               type="button"
               onClick={() => setActiveImage(null)}
               className="absolute top-2 right-2 rounded-full bg-black/70 px-3 py-1 text-white text-sm"
             >
               ✕ Cerrar
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: PROMO SOLO LA PRIMERA VEZ */}
+      {showPromo && (
+        <div
+          className="
+            fixed inset-0 z-[60]
+            flex items-center justify-center
+            bg-black/60
+            pt-24 pb-6 px-4
+          "
+          onClick={closePromo}
+        >
+          <div
+            className="
+              relative w-full
+              max-w-2xl
+              rounded-2xl
+              bg-transparent
+            "
+            onClick={(e) => e.stopPropagation()}
+          >
+            <img
+              src={PROMO_IMAGE_SRC}
+              alt="Promoción"
+              className="
+                w-full
+                max-h-[60vh]
+                object-contain
+                mx-auto
+              "
+            />
+
+            <div className="mt-4 flex items-center justify-end">
+              <button
+                type="button"
+                onClick={closePromo}
+                className="rounded-xl bg-white/10 px-4 py-2 text-sm text-white hover:bg-white/15 transition"
+              >
+                Entendido
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={closePromo}
+              className="absolute -top-2 -right-2 rounded-full bg-black/70 px-3 py-1 text-white text-sm"
+              aria-label="Cerrar"
+            >
+              ✕
             </button>
           </div>
         </div>

@@ -114,6 +114,9 @@ export default function Header() {
                 <a href="#story" className="text-white/80 hover:text-white">
                   {label("nav.story", "Story")}
                 </a>
+                <a href="/kodem" className="text-white/80 hover:text-white">
+  Tienda Kodem
+</a>
               </nav>
 
               <div className="ml-auto">
@@ -181,6 +184,9 @@ export default function Header() {
               <a href="#story" className="text-white/90 hover:text-white" onClick={() => setOpen(false)}>
                 {label("nav.story", "Story")}
               </a>
+              <a href="/kodem" className="text-white/90 hover:text-white" onClick={() => setOpen(false)}>
+  Tienda Kodem
+</a>
               <div className="pt-2">
                 <TargetLangToggle />
               </div>
