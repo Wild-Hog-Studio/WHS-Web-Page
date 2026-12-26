@@ -1,0 +1,131 @@
+---
+import { timingSafeEqual } from "node:crypto";
+import { invitations, updateInvitations, type Invitation } from "../../server/invitations";
+import { list, updatePayment, type AdminRow } from "../../server/dinner";
+export const prerender = false;
+const headers = { "Cache-Control": "private, no-store", "X-Robots-Tag": "noindex, nofollow, noarchive", "Content-Security-Policy": "frame-ancestors 'none'" };
+const password = process.env.RSVP_ADMIN_PASSWORD;
+if (!password) return new Response("Panel sin configurar", { status: 503, headers });
+const expected = Buffer.from("Basic " + Buffer.from("admin:" + password).toString("base64"));
+const actual = Buffer.from(Astro.request.headers.get("authorization") ?? "");
+if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) {
+  return new Response("Acceso privado", { status: 401, headers: {
+    ...headers, "WWW-Authenticate": 'Basic realm="Cena 2026", charset="UTF-8"'
+  } });
+}
+for (const [k,v] of Object.entries(headers)) Astro.response.headers.set(k,v);
+let rows: AdminRow[];
+let groups: Invitation[];
+let error = "";
+try {
+  if (Astro.request.method === "POST") {
+    if (Astro.request.headers.get("origin") !== Astro.url.origin)
+      return new Response("Origen inválido", { status: 403, headers });
+    const data = await Astro.request.formData();
+    const payment = data.get("action") === "payment";
+    error = payment ? await updatePayment(data) : await updateInvitations(data);
+    if (!error) return Astro.redirect(Astro.url.pathname + (payment ? "#respuestas" : ""), 303);
+    Astro.response.status = 400;
+  }
+  groups = await invitations();
+  rows = (await list()).sort((a,b) => a.name.localeCompare(b.name, "es"));
+} catch {
+  return new Response("No se pudo acceder a los datos. Vuelve a intentarlo.", { status: 503, headers });
+}
+const total = rows.reduce((sum, row) => sum + row.count, 0);
+const sections = [
+  { title:"Por enviar", items:groups.filter(g => !g.sent) },
+  { title:"Enviadas", items:groups.filter(g => g.sent).sort((a,b) => b.sent - a.sent) }
+];
+const date = new Intl.DateTimeFormat("es-MX",{timeZone:"America/Mexico_City",dateStyle:"medium",timeStyle:"short"});
+function message(pin: string) {
+  return `🥂 *Cena de Año Nuevo*
+
+¡Me encantaría que nos acompañaran a despedir el año!
+📅 31 de diciembre de 2026 · Desde las 6:00 p. m.
+
+Abran la invitación con el PIN de su grupo para ver el menú, la ubicación y confirmar su asistencia:
+https://wildhogstudio.com/Fiesta2026-2027
+🔑 *PIN: ${pin}*
+
+Por favor, confirmen antes del 28 de diciembre. Una respuesta por familia. ¡Nos vemos pronto!`;
+}
+---
+<html lang="es">
+<head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><meta name="referrer" content="same-origin"/><title>Invitaciones · Cena 2026</title></head>
+<body>
+<header><small>31 DIC 2026 · PANEL PRIVADO</small><h1>Cena de Año Nuevo</h1>
+<p>Personas confirmadas: <strong>{total}</strong> · <a href="#respuestas">Respuestas: {rows.length}</a></p></header>
+<form method="post" class="create">
+<label>Título privado del grupo<input name="name" required maxlength="70" placeholder="Ej. Familia García"/></label>
+<input type="hidden" name="action" value="create"/>
+<button type="submit">Crear invitación</button>
+</form>
+{error && <p role="alert">{error}</p>}
+{import.meta.env.DEV && <p class="note">Prueba local. Los mensajes apuntan a wildhogstudio.com. Despliega la página y configura los mismos PIN en producción antes de compartirlos.</p>}
+<p>Abre cada grupo para copiar el mensaje. Después de enviarlo por WhatsApp, márcalo como enviado aquí.</p>
+{sections.map(section => <section>
+<h2>{section.title} · {section.items.length}</h2>
+{!section.items.length && <p>Sin invitaciones en esta lista.</p>}
+{section.items.map(g => <details>
+<summary><strong>{g.name}</strong> <code>PIN {g.pin}</code>
+<small>{g.sent ? "Marcada el " + date.format(g.sent) : "Pendiente"} · {rows.filter(r=>r.group===g.name).length} respuestas</small>
+</summary>
+<textarea readonly rows="10" aria-label={"Mensaje para " + g.name}>{message(g.pin)}</textarea>
+<form method="post" class="actions">
+<input type="hidden" name="pin" value={g.pin}/>
+<button type="button" data-copy>Copiar mensaje</button>
+<a target="_blank" rel="noopener noreferrer" href={"https://wa.me/?text="+encodeURIComponent(message(g.pin))}>Abrir WhatsApp ↗</a>
+<button name="action" value={g.sent ? "undo" : "sent"}>{g.sent ? "Volver a pendientes" : "Marcar como enviada"}</button>
+</form>
+</details>)}
+</section>)}
+<h2 id="respuestas">Respuestas</h2>
+<p>Toca el estado de pago de cada familia para cambiarlo. Se guarda al instante.</p>
+<div class="scroll"><table>
+<thead><tr><th>Nombre</th><th>Grupo</th><th>Asiste</th><th>Personas</th><th>Pago</th></tr></thead>
+<tbody>{rows.map(row => <tr><td>{row.name}</td><td>{row.group ?? "—"}</td><td>{row.attending ? "Sí" : "No"}</td><td>{row.count}</td>
+<td><form method="post" class="payment">
+  <input type="hidden" name="action" value="payment"/>
+  <input type="hidden" name="id" value={row.id}/>
+  <button type="submit" name="paid" value={row.paid ? "no" : "yes"} class:list={{paid:row.paid}}
+    aria-label={row.name + (row.paid ? ": pagado, marcar como no pagado" : ": no pagado, marcar como pagado")}>
+    {row.paid ? "Pagado" : "No pagado"}
+  </button>
+</form></td></tr>)}</tbody>
+</table></div>
+</body></html>
+<script>
+for (const button of document.querySelectorAll<HTMLButtonElement>("[data-copy]")) {
+  button.onclick = async () => {
+    const area = button.closest("details")!.querySelector("textarea")!;
+    try {
+      await navigator.clipboard.writeText(area.value);
+      button.textContent = "Mensaje copiado";
+    } catch {
+      area.select();
+      button.textContent = "Copia el texto seleccionado";
+    }
+  };
+}
+</script>
+<style>
+*{box-sizing:border-box}
+body{margin:2.5rem auto;padding:0 1rem;max-width:48rem;background:#120e0b;color:#fff4df;font:1rem/1.5 system-ui}
+h1,h2{font-family:Georgia,serif;font-weight:400;margin:.4rem 0}h1{font-size:2.3rem}
+h1,code,a,header small{color:#efc17c}p,small{color:#d7c7b6}
+section,#respuestas{margin-top:2rem}
+details,.create{background:#211912;border:1px solid #56402c;border-radius:14px;padding:1rem;margin:.7rem 0}
+summary{cursor:pointer;overflow-wrap:anywhere}summary small{display:block;margin-top:.35rem}code{float:right;letter-spacing:.08em}
+form{display:flex;flex-wrap:wrap;align-items:end;gap:.6rem}label{flex:1 1 230px}
+button,.actions a,input,textarea{font:inherit;padding:.7rem;border-radius:8px;border:1px solid #896540;background:#130f0c;color:#fff4df}
+input,textarea{display:block;width:100%;margin-top:.4rem}textarea{margin:1rem 0;resize:vertical}
+button,.actions a{cursor:pointer;font-size:.92rem;text-decoration:none;flex:auto;text-align:center}
+button[name]{color:#20150b;background:#efc17c;font-weight:650}
+.note,[role=alert]{color:#ffd299;font-size:.9rem}
+.scroll{overflow-x:auto}
+.payment button{background:#392619;color:#ffd598;white-space:nowrap;font-size:.85rem;padding:.65rem .45rem}
+.payment button.paid{background:#15372a;color:#baf3cf;border-color:#427959}
+.payment button:hover{filter:brightness(1.25)}
+table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:.6rem .25rem;border-bottom:1px solid #58432a;overflow-wrap:anywhere}
+</style>

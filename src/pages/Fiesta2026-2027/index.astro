@@ -1,0 +1,239 @@
+---
+import { verify, issue, lifetime, browserId, browserCookie } from "../../server/guestAccess";
+import { allowAttempt, parseAnswer, save } from "../../server/dinner";
+import { dinner } from "../../utils/dinnerConfig";
+import "../../styles/global.css";
+import { FiClock, FiMapPin } from "react-icons/fi";
+export const prerender = false;
+Astro.response.headers.set("Cache-Control", "private, no-store");
+Astro.response.headers.set("X-Robots-Tag", "noindex, nofollow, noarchive");
+Astro.response.headers.set("Referrer-Policy", "same-origin");
+Astro.response.headers.set("Content-Security-Policy", "frame-ancestors 'none'");
+const title = "Cena de Año Nuevo · 31 de diciembre de 2026";
+const description = "Despidamos el año con una cena de dos platillos, complementos y botanas. Confirma antes del 28 de diciembre.";
+const destination = encodeURIComponent(dinner.address + ", México");
+const { RSVP_CLABE: clabe, RSVP_BANK: bank, RSVP_HOLDER: holder } = process.env;
+const cookie = "fiestaSession";
+const path = "/Fiesta2026-2027";
+let guest;
+try {
+  guest = await verify(Astro.cookies.get(cookie)?.value);
+} catch {
+  return new Response("No se pudo validar la sesión. Intenta de nuevo.", {
+    status: 503, headers: Astro.response.headers
+  });
+}
+let saved = false;
+let error = "";
+let data = new FormData();
+if (Astro.request.method === "POST") {
+  try {
+    data = await Astro.request.formData();
+    if (data.has("logout")) {
+      Astro.cookies.delete(cookie, { path });
+      return Astro.redirect(path, 303);
+    }
+    if (!guest) {
+      if (!data.has("pin")) {
+        Astro.response.status = 403;
+        error = "Ingresa tu PIN para continuar.";
+      } else if (!await allowAttempt(Astro.clientAddress)) {
+        Astro.response.status = 429;
+        error = "Demasiados intentos. Vuelve a intentarlo en 10 minutos.";
+      } else {
+        const id = browserId(Astro.cookies.get("fiestaBrowser")?.value);
+        const token = await issue(String(data.get("pin")).trim(), id);
+        if (token) {
+          const options = { path, httpOnly: true, sameSite: "lax" as const,
+            secure: import.meta.env.PROD || Astro.url.protocol === "https:" };
+          Astro.cookies.set(cookie, token, { ...options, maxAge: lifetime });
+          Astro.cookies.set("fiestaBrowser", browserCookie(id), { ...options, maxAge: 60 * 86400 });
+          return Astro.redirect(path, 303);
+        }
+        Astro.response.status = 401;
+        error = "PIN incorrecto. Revisa el mensaje de invitación.";
+      }
+    } else {
+      const answer = parseAnswer(data);
+      if (answer) {
+        await save(guest.id, { ...answer, group: guest.name });
+        saved = true;
+      } else {
+        Astro.response.status = 400;
+        error = "Revisa el nombre, la asistencia y el número de personas.";
+      }
+    }
+  } catch {
+    Astro.response.status = 503;
+    error = !guest ? "No se pudo validar el PIN. Intenta más tarde." : "No pude confirmar el guardado. Intenta de nuevo desde este navegador o escríbeme por privado.";
+  }
+}
+---
+<html lang="es">
+<head>
+<meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>{title}</title>
+<meta name="robots" content="noindex, nofollow, noarchive"/>
+<meta name="description" content={description}/>
+<meta property="og:type" content="website"/>
+<meta property="og:title" content={title}/>
+<meta property="og:description" content={description}/>
+<meta property="og:url" content={new URL("/Fiesta2026-2027", Astro.url).href}/>
+<meta property="og:image" content={new URL("/cena-2026.jpg", Astro.url).href}/>
+<meta property="og:image:width" content="1200"/><meta property="og:image:height" content="630"/>
+</head>
+<body>
+<main>
+<header>
+<img src="/cena-2026.jpg" alt="Carne asada frente a las brasas" width="1200" height="630"/>
+<p class="eyebrow">Jueves · 31 de diciembre · 2026</p>
+<h1>Cena de <em>Año Nuevo</em></h1>
+<p>Brindemos juntos por lo que viene.</p>
+</header>
+{!guest ? (
+<section id="respuesta">
+  <h2>Invitación privada</h2>
+  <form method="post" action={path}>
+    <label>PIN de tu grupo
+      <input name="pin" type="password" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{4}" maxlength="4" placeholder="4 dígitos" required />
+    </label>
+    {error && <p role="alert">{error}</p>}
+    <button>Ver invitación</button>
+  </form>
+  <p>Si no tienes tu PIN, escríbeme por privado.</p>
+</section>
+) : <>
+<div class="details">
+<div><FiClock size={20}/><span>Hora</span>{dinner.time}</div>
+<div><FiMapPin size={20}/><span>Lugar</span>{dinner.place}</div>
+</div>
+{dinner.address && <section class="location" aria-label="Ubicación">
+  <address>{dinner.address}</address>
+  <iframe title="Mapa del Condominio San Gabriel" loading="lazy" referrerpolicy="no-referrer"
+    src={"https://www.google.com/maps?q=" + destination + "&z=17&output=embed"}></iframe>
+  <a href={"https://www.google.com/maps/dir/?api=1&destination=" + destination} target="_blank" rel="noopener noreferrer">Cómo llegar en Google Maps ↗</a>
+</section>}
+<section>
+<h2 class="eyebrow">✦ &nbsp; Menú de la noche &nbsp; ✦</h2>
+<dl class="menu">
+  <dt>Main dish</dt>
+  <dd>Prime rib ahumado</dd>
+  <dt>Platillo secundario</dt>
+  <dd>Costillas de cerdo glaseadas al horno</dd>
+</dl>
+<div class="extras">
+  <section><h3>Complementos</h3></section>
+  <section><h3>Botanas</h3></section>
+</div>
+<p>Si tienes alergias o restricciones alimentarias, escríbeme por privado.</p>
+</section>
+<section class="aporte">
+<h2 class="eyebrow">Aportación para la cena</h2>
+<strong>$400 MXN</strong>
+{bank && holder && clabe && /^\d{18}$/.test(clabe) && (
+  <div class="deposit">
+    <h3 class="eyebrow">Datos para depósito</h3>
+    <p>{bank}<br/>{holder}</p>
+    <label for="clabe">CLABE</label>
+    <input id="clabe" type="text" readonly value={clabe} />
+    <button type="button" id="copy-clabe" aria-live="polite">Copiar CLABE</button>
+  </div>
+)}
+<p>Si se te complica cubrir la aportación, escríbeme por privado con toda confianza.</p>
+</section>
+<section id="respuesta">
+{saved ? <div role="status"><h2>¡Gracias!</h2><p>Tu respuesta quedó guardada.</p><a href="/Fiesta2026-2027#respuesta">Cambiar respuesta</a></div> :
+<>
+<h2>¿Nos acompañas?</h2>
+<p>Confirma antes del <b>28 de diciembre</b>.</p>
+<form method="post" action="/Fiesta2026-2027#respuesta">
+<label>Tu nombre o el de tu familia
+<input type="text" name="name" required maxlength="100" autocomplete="name" value={data.get("name")?.toString()}/></label>
+<fieldset><legend>¿Asistirás?</legend>
+<div class="options">
+<label><input type="radio" required name="choice" value="yes" checked={data.get("choice")==="yes"}/> Sí, ahí estaré</label>
+<label><input type="radio" name="choice" value="no" checked={data.get("choice")==="no"}/> No podré ir</label>
+</div></fieldset>
+<label class="count">Personas en total, incluyéndote
+<input name="count" type="number" min="1" step="1" required inputmode="numeric" value={data.get("count")?.toString() ?? "1"}/></label>
+<p>Una respuesta por familia o grupo. Para cambiarla, vuelve a responder desde el mismo navegador y dispositivo.</p>
+{error && <p role="alert">{error}</p>}
+<button>Enviar respuesta</button>
+</form>
+</>}
+</section>
+<form class="exit" method="post" action={path}><button name="logout" value="1">Cerrar sesión</button></form>
+</>}
+<footer>✦</footer>
+</main>
+<script>
+const copy = document.querySelector<HTMLButtonElement>("#copy-clabe");
+const account = document.querySelector<HTMLInputElement>("#clabe");
+if (copy && account) {
+  copy.onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(account.value);
+      copy.textContent = "CLABE copiada";
+    } catch {
+      account.select();
+      copy.textContent = "Selecciona Copiar en tu dispositivo";
+    }
+  };
+}
+const choice = document.querySelector<HTMLInputElement>('input[value="no"]');
+const count = document.querySelector<HTMLInputElement>('input[name="count"]');
+if (choice && count) {
+  const sync = () => { count.disabled = choice.checked; };
+  choice.form?.addEventListener("change", sync);
+  window.addEventListener("pageshow", sync);
+  sync();
+}
+</script>
+</body></html>
+<style>
+.exit{text-align:center}.exit button{background:none;color:#eac181;border:none;width:auto;margin:0}
+body{background:radial-gradient(ellipse at top,#391a0d,transparent 65%),#0e0b09;color:#fff0da;text-align:center;font:16px/1.5 system-ui;min-height:100vh}
+main{max-width:580px;margin:auto;background:#100d0a;box-shadow:0 0 90px #0007}
+header img{width:100%;mask-image:linear-gradient(black 60%,transparent);margin-bottom:-6%}
+header p,section p{color:#d5c4b1;text-wrap:pretty}
+.eyebrow,span{font:18px Neusa,sans-serif;text-transform:uppercase;letter-spacing:.13em;color:#eac181;position:relative}
+h1,h2,.menu dd{font:normal 34px/1.1 Georgia,serif}
+h1{margin:18px 0 12px}
+em{display:block;color:#f3c57f;font-size:clamp(50px,15vw,84px)}
+.details,section{margin:28px 5%;padding:24px 0;border-top:1px solid #654829}
+.details{display:flex;border-bottom:1px solid #654829}
+.location address{font-style:normal;text-wrap:balance}
+.location iframe{width:100%;height:220px;border:1px solid #76522e;border-radius:12px;margin:14px 0 4px}
+.location a{display:inline-block;padding:12px 6px;text-underline-offset:4px}
+.details div{flex:1;padding:0 6px;overflow-wrap:anywhere}
+.details div+div{border-left:1px solid #654829}
+.details :global(svg){margin:auto;color:#edb868}
+span{display:block;margin:6px 0 2px;font-size:15px}
+section{border:0;padding:0}
+.extras{display:flex;justify-content:center;margin:22px 0;color:#eac181}
+.extras section{margin:0;padding:0 16px}
+.extras section+section{border-left:1px solid #76522e}
+.menu{margin:20px 0}
+.menu dt{margin-top:18px;color:#eac181;font-size:15px}
+.menu dd{font-size:clamp(19px,5vw,24px);line-height:1.3;margin-top:4px;text-wrap:balance}
+section p{font-size:15px;margin-top:10px}
+.deposit{border:1px solid #654829;border-radius:14px;margin:18px auto;padding:18px 12px;max-width:360px;background:#1c140e}
+.deposit label{display:block;margin-top:14px;color:#eac181;font-size:14px}
+.deposit #clabe{font:clamp(16px,4.6vw,20px) monospace;text-align:center;padding:10px 2px}
+.deposit button{margin-top:10px}
+.aporte strong{display:block;margin-top:8px;font:30px Georgia,serif}
+#respuesta{background:linear-gradient(145deg,#281b12,#17110d);border:1px solid #76522e;padding:26px 5%;border-radius:18px}
+form{text-align:left;margin-top:22px}
+input:not([type=radio]),.options label,button{background:#110d09;border:1px solid #876642;border-radius:9px;padding:12px;width:100%;margin-top:6px}
+input{accent-color:#efb765}
+fieldset,.count{display:block;margin-top:16px}
+.options{display:flex;gap:8px;font-size:14px}
+.options label{cursor:pointer;padding:13px 6px;text-align:center}
+.options label:has(:checked){border-color:#ffd796;color:#ffd796}
+.count:has(:disabled){display:none}
+form p{font-size:13px}
+button{background:linear-gradient(110deg,#ffdf9e,#dc9e51);color:#241405;font-weight:bold;cursor:pointer;margin-top:18px}
+a{color:#ffc883;text-decoration:underline}
+[role=alert]{color:#ffa489}
+footer{color:#e9b673;padding-bottom:30px}
+</style>
