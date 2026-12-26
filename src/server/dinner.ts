@@ -5,7 +5,9 @@ import { randomUUID } from "node:crypto";
 export type RSVP = { group?: string; name: string; attending: boolean; count: number };
 export const folder = homedir() + "/.wildhog-rsvp-2026";
 const key = "wildhog:dinner:2026";
-export const local = import.meta.env.DEV && !process.env.UPSTASH_REDIS_REST_URL && !process.env.UPSTASH_REDIS_REST_TOKEN;
+const url = process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL;
+const token = process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN;
+export const local = import.meta.env.DEV && !url && !token;
 
 export async function redis(...args: string[]) {
   const { UPSTASH_REDIS_REST_URL: url, UPSTASH_REDIS_REST_TOKEN: token } = process.env;
