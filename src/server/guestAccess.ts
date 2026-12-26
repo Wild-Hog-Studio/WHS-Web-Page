@@ -7,9 +7,9 @@ function sign(payload: string, pin: string) {
   return createHmac("sha256", secret).update(payload + ":" + pin).digest("hex");
 }
 
-export async function issue(pin: string, id?: string) {
+export async function issue(pin: string) {
   if (secret.length < 32 || !/^\d{4}$/.test(pin) || !(await invitations()).some(g => g.pin === pin)) return;
-  const payload = (id ?? randomUUID()) + "." + (Date.now() + lifetime * 1000);
+  const payload = randomUUID() + "." + (Date.now() + lifetime * 1000);
   return payload + "." + sign(payload, pin);
 }
 
@@ -21,14 +21,4 @@ export async function verify(value = "") {
     Buffer.from(sign(id + "." + expires, g.pin)), Buffer.from(signature)
   ));
   if (group) return { id, name: group.name };
-}
-
-export function browserId(value = "") {
-  const [id, signature] = value.split(".");
-  if (/^[a-f0-9-]{36}$/.test(id) && sign(id, "browser") === signature) return id;
-  return randomUUID();
-}
-
-export function browserCookie(id: string) {
-  return id + "." + sign(id, "browser");
 }

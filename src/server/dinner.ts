@@ -1,5 +1,5 @@
 import { homedir } from "node:os";
-import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, link, rm, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 
 export type RSVP = { group?: string; name: string; attending: boolean; count: number };
@@ -23,16 +23,29 @@ export async function redis(...args: string[]) {
   return data.result;
 }
 
+export async function hasAnswer(id: string) {
+  if (!local) return (await redis("HEXISTS", key, id)) === 1;
+  await mkdir(folder, { recursive: true });
+  return (await readdir(folder)).includes(id + ".json");
+}
+
 export async function save(id: string, answer: RSVP) {
   const value = JSON.stringify(answer);
   if (!local) {
-    await redis("HSET", key, id, value);
-    return;
+    return (await redis("HSETNX", key, id, value)) === 1;
   }
   await mkdir(folder, { recursive: true });
   const temp = folder + "/" + randomUUID() + ".tmp";
   await writeFile(temp, value);
-  await rename(temp, folder + "/" + id + ".json");
+  try {
+    await link(temp, folder + "/" + id + ".json");
+    return true;
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "EEXIST") return false;
+    throw e;
+  } finally {
+    await rm(temp, { force: true });
+  }
 }
 
 export type AdminRow = RSVP & { id: string; paid: boolean };
