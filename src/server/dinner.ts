@@ -10,7 +10,6 @@ const token = process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TO
 export const local = import.meta.env.DEV && !url && !token;
 
 export async function redis(...args: string[]) {
-  const { UPSTASH_REDIS_REST_URL: url, UPSTASH_REDIS_REST_TOKEN: token } = process.env;
   if (!url || !token) throw new Error("Missing Redis settings");
   const response = await fetch(url, {
     method: "POST",
